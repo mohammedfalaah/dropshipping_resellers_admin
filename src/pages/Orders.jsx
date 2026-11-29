@@ -676,11 +676,12 @@ export default function Orders() {
                       {/* Payment Method & Delivery Charge */}
                       <td>
                         <div className="d-flex align-items-center gap-1 mb-1 flex-wrap">
-                          {o.paymentMethod === "STAFF_PURCHASE" || o.coupon?.isStaffPurchase ? (
+                          {(o.paymentMethod === "STAFF_PURCHASE" || o.coupon?.isStaffPurchase) && (
                             <span className="badge text-white px-2 py-0.5" style={{ backgroundColor: "#7c3aed", fontSize: "10px" }}>
-                              <i className="fa-solid fa-gift me-1"></i> Staff Purchase
+                              <i className="fa-solid fa-gift me-1"></i> Staff Coupon
                             </span>
-                          ) : (
+                          )}
+                          {o.paymentMethod !== "STAFF_PURCHASE" && (
                             <span
                               className={`badge ${
                                 isCod ? "bg-warning-subtle text-dark border border-warning" : "bg-primary-subtle text-primary border border-primary"
@@ -698,7 +699,9 @@ export default function Orders() {
                         </div>
                         <div className="small" style={{ fontSize: "11px" }}>
                           {o.paymentMethod === "STAFF_PURCHASE" || o.totalPaise === 0 ? (
-                            <span className="text-success fw-bold">₹0.00 (100% OFF)</span>
+                            <span className="text-success fw-bold">
+                              {isCod ? "Staff Coupon – COD collection" : "₹0.00 (100% OFF)"}
+                            </span>
                           ) : (
                             <>
                               Del. Chg: <strong className="text-dark">₹{(deliveryChargePaise / 100).toFixed(2)}</strong>
@@ -745,6 +748,13 @@ export default function Orders() {
                       <td>
                         {isCod ? (
                           <div>
+                            {(o.coupon?.isStaffPurchase || o.coupon?.code) && (
+                              <div className="mb-1">
+                                <span className="badge text-white" style={{ backgroundColor: "#7c3aed", fontSize: "10px" }}>
+                                  Staff Coupon – COD collection
+                                </span>
+                              </div>
+                            )}
                             <span
                               className={`badge ${
                                 o.codCollectionStatus === "COLLECTED" || o.codCollectionStatus === "RECONCILED"
@@ -1677,7 +1687,11 @@ export default function Orders() {
                       </div>
                       <div className="d-flex justify-content-between py-2 border-bottom small bg-white px-2 rounded">
                         <span className="fw-bold text-dark">Payment Method:</span>
-                        {selectedOrder.paymentMethod === "STAFF_PURCHASE" || selectedOrder.coupon?.isStaffPurchase ? (
+                        {selectedOrder.paymentMethod === "COD" && (selectedOrder.coupon?.isStaffPurchase || selectedOrder.coupon?.code) ? (
+                          <span className="badge text-white" style={{ backgroundColor: "#7c3aed" }}>
+                            <i className="fa-solid fa-gift me-1"></i> Staff Coupon – COD collection
+                          </span>
+                        ) : selectedOrder.paymentMethod === "STAFF_PURCHASE" || selectedOrder.coupon?.isStaffPurchase ? (
                           <span className="badge text-white" style={{ backgroundColor: "#7c3aed" }}>
                             <i className="fa-solid fa-gift me-1"></i> Staff Purchase (₹0)
                           </span>
