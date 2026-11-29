@@ -675,28 +675,45 @@ export default function Orders() {
 
                       {/* Payment Method & Delivery Charge */}
                       <td>
-                        <div className="d-flex align-items-center gap-1 mb-1">
-                          <span
-                            className={`badge ${
-                              isCod ? "bg-warning-subtle text-dark border border-warning" : "bg-primary-subtle text-primary border border-primary"
-                            }`}
-                            style={{ fontSize: "10px" }}
-                          >
-                            {o.paymentMethod || "COD"}
-                          </span>
+                        <div className="d-flex align-items-center gap-1 mb-1 flex-wrap">
+                          {o.paymentMethod === "STAFF_PURCHASE" || o.coupon?.isStaffPurchase ? (
+                            <span className="badge text-white px-2 py-0.5" style={{ backgroundColor: "#7c3aed", fontSize: "10px" }}>
+                              <i className="fa-solid fa-gift me-1"></i> Staff Purchase
+                            </span>
+                          ) : (
+                            <span
+                              className={`badge ${
+                                isCod ? "bg-warning-subtle text-dark border border-warning" : "bg-primary-subtle text-primary border border-primary"
+                              }`}
+                              style={{ fontSize: "10px" }}
+                            >
+                              {o.paymentMethod || "COD"}
+                            </span>
+                          )}
+                          {o.coupon?.code && (
+                            <span className="badge border px-1.5 py-0.5" style={{ fontSize: "9.5px", backgroundColor: "#f3e8ff", color: "#6b21a8", borderColor: "#d8b4fe" }}>
+                              <i className="fa-solid fa-tag me-1"></i> {o.coupon.code}
+                            </span>
+                          )}
                         </div>
                         <div className="small" style={{ fontSize: "11px" }}>
-                          Del. Chg: <strong className="text-dark">₹{(deliveryChargePaise / 100).toFixed(2)}</strong>
-                          <span
-                            className={`badge ms-1 ${
-                              o.deliveryChargeStatus === "PAID"
-                                ? "bg-success text-white"
-                                : "bg-warning text-dark"
-                            }`}
-                            style={{ fontSize: "9px" }}
-                          >
-                            {o.deliveryChargeStatus === "PAID" ? "PAID" : "PENDING"}
-                          </span>
+                          {o.paymentMethod === "STAFF_PURCHASE" || o.totalPaise === 0 ? (
+                            <span className="text-success fw-bold">₹0.00 (100% OFF)</span>
+                          ) : (
+                            <>
+                              Del. Chg: <strong className="text-dark">₹{(deliveryChargePaise / 100).toFixed(2)}</strong>
+                              <span
+                                className={`badge ms-1 ${
+                                  o.deliveryChargeStatus === "PAID"
+                                    ? "bg-success text-white"
+                                    : "bg-warning text-dark"
+                                }`}
+                                style={{ fontSize: "9px" }}
+                              >
+                                {o.deliveryChargeStatus === "PAID" ? "PAID" : "PENDING"}
+                              </span>
+                            </>
+                          )}
                         </div>
                       </td>
 
@@ -1616,16 +1633,31 @@ export default function Orders() {
                           ₹{((selectedOrder.wholesaleCostPaise || 0) / 100).toFixed(2)}
                         </strong>
                       </div>
+                      {Boolean(selectedOrder.coupon?.code || selectedOrder.discountPaise > 0) && (
+                        <div className="d-flex justify-content-between py-1 border-bottom small text-success">
+                          <span>
+                            <i className="fa-solid fa-tag me-1"></i> Coupon Discount ({selectedOrder.coupon?.code || "COUPON"}):
+                          </span>
+                          <strong className="fw-bold">
+                            -₹{(((selectedOrder.discountPaise || selectedOrder.coupon?.discountPaise || 0)) / 100).toFixed(2)}
+                            {selectedOrder.coupon?.isStaffPurchase && " (100% OFF)"}
+                          </strong>
+                        </div>
+                      )}
                       <div className="d-flex justify-content-between py-1 border-bottom small">
                         <span className="text-muted">Delivery Charge:</span>
                         <strong className="text-dark">
-                          ₹{((selectedOrder.deliveryChargePaise || 5000) / 100).toFixed(2)}
+                          {selectedOrder.coupon?.freeShipping || selectedOrder.coupon?.isStaffPurchase ? (
+                            <span className="text-success fw-bold">FREE</span>
+                          ) : (
+                            `₹${((selectedOrder.deliveryChargePaise || 5000) / 100).toFixed(2)}`
+                          )}
                         </strong>
                       </div>
                       <div className="d-flex justify-content-between py-2 border-bottom small bg-white px-2 rounded">
                         <span className="fw-bold text-success">Total Company Amount:</span>
                         <strong className="text-success fs-6">
-                          ₹{((selectedOrder.amountPayableToVexoraPaise || (selectedOrder.wholesaleCostPaise || 0) + (selectedOrder.deliveryChargePaise || 5000)) / 100).toFixed(2)}
+                          ₹{((selectedOrder.amountPayableToVexoraPaise !== undefined ? selectedOrder.amountPayableToVexoraPaise : (selectedOrder.wholesaleCostPaise || 0) + (selectedOrder.deliveryChargePaise || 5000)) / 100).toFixed(2)}
                         </strong>
                       </div>
                     </div>
@@ -1645,9 +1677,15 @@ export default function Orders() {
                       </div>
                       <div className="d-flex justify-content-between py-2 border-bottom small bg-white px-2 rounded">
                         <span className="fw-bold text-dark">Payment Method:</span>
-                        <span className="badge bg-warning-subtle text-dark border">
-                          {selectedOrder.paymentMethod || "COD"}
-                        </span>
+                        {selectedOrder.paymentMethod === "STAFF_PURCHASE" || selectedOrder.coupon?.isStaffPurchase ? (
+                          <span className="badge text-white" style={{ backgroundColor: "#7c3aed" }}>
+                            <i className="fa-solid fa-gift me-1"></i> Staff Purchase (₹0)
+                          </span>
+                        ) : (
+                          <span className="badge bg-warning-subtle text-dark border">
+                            {selectedOrder.paymentMethod || "COD"}
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>

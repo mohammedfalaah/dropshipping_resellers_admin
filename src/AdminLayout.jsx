@@ -24,6 +24,7 @@ export default function AdminLayout() {
     { label: "Products", path: "/admin/products", icon: "fa-solid fa-boxes-stacked" },
     { label: "Categories", path: "/admin/categories", icon: "fa-solid fa-tags" },
     { label: "Orders", path: "/admin/orders", icon: "fa-solid fa-bag-shopping" },
+    { label: "Coupons", path: "/admin/coupons", icon: "fa-solid fa-ticket" },
     { label: "COD Pending", path: "/admin/cod-pending", icon: "fa-solid fa-hand-holding-dollar" },
     { label: "Payments", path: "/admin/payments", icon: "fa-solid fa-receipt" },
     { label: "Reseller Balances", path: "/admin/balances", icon: "fa-solid fa-scale-balanced" },
@@ -75,7 +76,12 @@ export default function AdminLayout() {
               key={item.path}
               to={item.path}
               end={item.path === "/admin" || item.path === "/admin/dashboard"}
-              className={({ isActive }) => `admin-nav-item ${isActive ? "active" : ""}`}
+              className={({ isActive }) => {
+                const cur = typeof window !== "undefined" ? window.location.pathname : "";
+                const alt = item.path.replace(/^\/admin/, "");
+                const isCurrent = isActive || cur === item.path || (alt && cur === alt);
+                return `admin-nav-item ${isCurrent ? "active" : ""}`;
+              }}
               onClick={() => setSidebarOpen(false)}
             >
               <i className={item.icon}></i>

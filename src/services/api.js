@@ -154,4 +154,14 @@ export const settingsApi = {
   updateAdmin: (data) => api.put("/admin/settings", data),
 };
 
+// Coupons APIs
+export const couponsApi = {
+  validate: (data) => api.post("/coupons/validate", data),
+  getAllAdmin: (params) => api.get("/coupons/admin", { params }),
+  createAdmin: (data) => api.post("/coupons/admin", data),
+  updateAdmin: (id, data) => api.put(`/coupons/admin/${id}`, data),
+  toggleAdmin: (id) => api.patch(`/coupons/admin/${id}/toggle`),
+  deleteAdmin: (id) => api.delete(`/coupons/admin/${id}`),
+};
+
 export default api;

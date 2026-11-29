@@ -14,6 +14,7 @@ import ResellerApplications from "./pages/ResellerApplications";
 import Products from "./pages/Products";
 import Categories from "./pages/Categories";
 import Orders from "./pages/Orders";
+import Coupons from "./pages/Coupons";
 import CodPending from "./pages/CodPending";
 import Payments from "./pages/Payments";
 import ResellerBalances from "./pages/ResellerBalances";
@@ -84,6 +85,7 @@ export default function App() {
           <Route path="products" element={<Products />} />
           <Route path="categories" element={<Categories />} />
           <Route path="orders" element={<Orders />} />
+          <Route path="coupons" element={<Coupons />} />
           <Route path="cod-pending" element={<CodPending />} />
           <Route path="payments" element={<Payments />} />
           <Route path="balances" element={<ResellerBalances />} />
@@ -108,6 +110,7 @@ export default function App() {
           <Route path="products" element={<Products />} />
           <Route path="categories" element={<Categories />} />
           <Route path="orders" element={<Orders />} />
+          <Route path="coupons" element={<Coupons />} />
           <Route path="cod-pending" element={<CodPending />} />
           <Route path="payments" element={<Payments />} />
           <Route path="balances" element={<ResellerBalances />} />
