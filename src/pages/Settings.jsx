@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useToast } from "../context/ToastContext";
-import { settingsApi, adminApi } from "../services/api";
+import { settingsApi, adminApi, backupsApi } from "../services/api";
 
 export default function Settings() {
   const { addToast } = useToast();
@@ -32,6 +32,26 @@ export default function Settings() {
   const [saving, setSaving] = useState(false);
   const [testingAuth, setTestingAuth] = useState(false);
   const [syncingAll, setSyncingAll] = useState(false);
+
+  // Daily Database Backup & Email Settings
+  const [backupEnabled, setBackupEnabled] = useState(true);
+  const [backupRecipientEmails, setBackupRecipientEmails] = useState("sparepro.in@gmail.com, thuruvayilajnas@gmail.com");
+  const [backupScheduleTimeIst, setBackupScheduleTimeIst] = useState("23:00");
+  const [backupSmtpHost, setBackupSmtpHost] = useState("smtp.gmail.com");
+  const [backupSmtpPort, setBackupSmtpPort] = useState("465");
+  const [backupSmtpUser, setBackupSmtpUser] = useState("");
+  const [backupSmtpPass, setBackupSmtpPass] = useState("");
+  const [hasBackupSmtpPass, setHasBackupSmtpPass] = useState(false);
+  const [showSmtpPass, setShowSmtpPass] = useState(false);
+  const [backupSmtpFrom, setBackupSmtpFrom] = useState("");
+
+  // Backup Execution & Logs State
+  const [backupLogs, setBackupLogs] = useState([]);
+  const [loadingLogs, setLoadingLogs] = useState(false);
+  const [downloadingExcel, setDownloadingExcel] = useState(false);
+  const [downloadingArchive, setDownloadingArchive] = useState(false);
+  const [runningBackup, setRunningBackup] = useState(false);
+  const [retryingId, setRetryingId] = useState(null);
 
   // Load existing settings from database
   useEffect(() => {
@@ -88,6 +108,31 @@ export default function Settings() {
           if (typeof data.indiapostAutoSync === "boolean") {
             setIndiapostAutoSync(data.indiapostAutoSync);
           }
+          if (typeof data.backupEnabled === "boolean") {
+            setBackupEnabled(data.backupEnabled);
+          }
+          if (Array.isArray(data.backupRecipientEmails) && data.backupRecipientEmails.length > 0) {
+            setBackupRecipientEmails(data.backupRecipientEmails.join(", "));
+          }
+          if (data.backupScheduleTimeIst) {
+            setBackupScheduleTimeIst(data.backupScheduleTimeIst);
+          }
+          if (data.backupSmtpHost) {
+            setBackupSmtpHost(data.backupSmtpHost);
+          }
+          if (data.backupSmtpPort) {
+            setBackupSmtpPort(String(data.backupSmtpPort));
+          }
+          if (data.backupSmtpUser) {
+            setBackupSmtpUser(data.backupSmtpUser);
+          }
+          if (data.hasBackupSmtpPass || data.backupSmtpPass) {
+            setHasBackupSmtpPass(true);
+            setBackupSmtpPass(data.backupSmtpPass || "••••••••");
+          }
+          if (data.backupSmtpFrom) {
+            setBackupSmtpFrom(data.backupSmtpFrom);
+          }
           if (data.indiapostTokenExpiresAt) {
             setTokenExpiresAt(data.indiapostTokenExpiresAt);
           }
@@ -100,10 +145,91 @@ export default function Settings() {
         if (isMounted) setLoading(false);
       });
 
+    fetchBackupLogs();
+
     return () => {
       isMounted = false;
     };
   }, []);
+
+  const fetchBackupLogs = async () => {
+    try {
+      setLoadingLogs(true);
+      const res = await backupsApi.getLogs({ limit: 15 });
+      const list = res?.data?.logs || res?.logs || [];
+      if (Array.isArray(list)) setBackupLogs(list);
+    } catch (err) {
+      console.warn("[BackupLogs] Fetch error:", err.message);
+    } finally {
+      setLoadingLogs(false);
+    }
+  };
+
+  const handleDownloadBackup = async (format) => {
+    const isArchive = format === "archive";
+    try {
+      if (isArchive) setDownloadingArchive(true);
+      else setDownloadingExcel(true);
+
+      const blobData = isArchive ? await backupsApi.downloadArchive() : await backupsApi.downloadExcel();
+      const blob = blobData instanceof Blob ? blobData : new Blob([blobData]);
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const dateStr = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = isArchive ? `SparePro_Restorable_DB_${dateStr}.zip` : `SparePro_Backup_${dateStr}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      addToast(
+        isArchive ? "Restorable MongoDB backup (.zip) downloaded!" : "Excel database backup (.xlsx) downloaded!",
+        "success"
+      );
+      fetchBackupLogs();
+    } catch (err) {
+      console.error("[Backup Download Error]:", err);
+      addToast(err?.message || "Failed to download database backup.", "error");
+    } finally {
+      if (isArchive) setDownloadingArchive(false);
+      else setDownloadingExcel(false);
+    }
+  };
+
+  const handleRunBackupNow = async () => {
+    try {
+      setRunningBackup(true);
+      const res = await backupsApi.runNow();
+      const log = res?.data?.log || res?.log;
+      if (log?.emailStatus === "FAILED") {
+        addToast(res?.message || `Backup generated, but email delivery failed: ${log.errorMessage}`, "warning");
+      } else {
+        addToast(res?.message || "Database backup generated and emailed successfully!", "success");
+      }
+      fetchBackupLogs();
+    } catch (err) {
+      console.error("[Run Backup Now Error]:", err);
+      addToast(err?.message || "Failed to run backup & email.", "error");
+      fetchBackupLogs();
+    } finally {
+      setRunningBackup(false);
+    }
+  };
+
+  const handleRetryBackup = async (id) => {
+    try {
+      setRetryingId(id);
+      const res = await backupsApi.retry(id);
+      addToast(res?.message || "Backup email retry succeeded!", "success");
+      fetchBackupLogs();
+    } catch (err) {
+      console.error("[Retry Backup Error]:", err);
+      addToast(err?.message || "Retry failed.", "error");
+      fetchBackupLogs();
+    } finally {
+      setRetryingId(null);
+    }
+  };
 
   const handleParseJson = (text) => {
     try {
@@ -206,11 +332,23 @@ export default function Settings() {
         indiapostBearerToken,
         indiapostRefreshToken,
         indiapostAutoSync,
+        backupEnabled,
+        backupRecipientEmails,
+        backupScheduleTimeIst,
+        backupSmtpHost,
+        backupSmtpPort: Number(backupSmtpPort) || 465,
+        backupSmtpUser,
+        backupSmtpPass,
+        backupSmtpFrom,
       });
       addToast(`Platform settings updated! Standard: ₹${parsedCharge.toFixed(2)}, Fast: ₹${parsedFastCharge.toFixed(2)}, COD Fixed: ₹${parsedCodFixedFee.toFixed(2)}, COD Rate: ${parsedCodCommissionRate.toFixed(2)}%.`, "success");
       if (indiapostPassword && indiapostPassword !== "••••••••") {
         setHasIndiapostPassword(true);
         setIndiapostPassword("••••••••");
+      }
+      if (backupSmtpPass && backupSmtpPass !== "••••••••") {
+        setHasBackupSmtpPass(true);
+        setBackupSmtpPass("••••••••");
       }
     } catch (err) {
       console.error("[Admin Settings Save Error]:", err);
@@ -588,6 +726,136 @@ export default function Settings() {
                   </div>
                 </div>
 
+                {/* Automated Daily Database Backup & Email Configuration */}
+                <div className="p-3 bg-light rounded-3 border mb-4" style={{ borderColor: "#cbd5e1" }}>
+                  <div className="d-flex justify-content-between align-items-center mb-3">
+                    <div>
+                      <h6 className="fw-bold text-dark mb-0">
+                        <i className="fa-solid fa-database text-primary me-2"></i>
+                        Automated Daily Database Backup &amp; Email
+                      </h6>
+                      <small className="text-muted">
+                        Daily Excel (.xlsx) &amp; restorable MongoDB backup scheduled at 11:00 PM IST
+                      </small>
+                    </div>
+                    <div className="form-check form-switch mb-0">
+                      <input
+                        className="form-check-input"
+                        type="checkbox"
+                        id="backupEnabledSwitch"
+                        checked={backupEnabled}
+                        onChange={(e) => setBackupEnabled(e.target.checked)}
+                      />
+                      <label className="form-check-label small fw-semibold" htmlFor="backupEnabledSwitch">
+                        {backupEnabled ? "Enabled" : "Disabled"}
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="row g-3">
+                    <div className="col-md-8">
+                      <label className="form-label small fw-semibold">
+                        Recipient Email Addresses (comma-separated)
+                      </label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        placeholder="sparepro.in@gmail.com, thuruvayilajnas@gmail.com"
+                        value={backupRecipientEmails}
+                        onChange={(e) => setBackupRecipientEmails(e.target.value)}
+                      />
+                      <div className="form-text" style={{ fontSize: "11px" }}>
+                        All listed addresses receive the daily Excel backup &amp; status report.
+                      </div>
+                    </div>
+
+                    <div className="col-md-4">
+                      <label className="form-label small fw-semibold">
+                        Daily Schedule (IST)
+                      </label>
+                      <input
+                        type="time"
+                        className="form-control"
+                        value={backupScheduleTimeIst}
+                        onChange={(e) => setBackupScheduleTimeIst(e.target.value)}
+                      />
+                      <div className="form-text" style={{ fontSize: "11px" }}>
+                        Default: 23:00 (11:00 PM IST)
+                      </div>
+                    </div>
+
+                    <div className="col-md-5">
+                      <label className="form-label small fw-semibold">SMTP Host</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        placeholder="smtp.gmail.com"
+                        value={backupSmtpHost}
+                        onChange={(e) => setBackupSmtpHost(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="col-md-2">
+                      <label className="form-label small fw-semibold">Port</label>
+                      <input
+                        type="number"
+                        className="form-control"
+                        placeholder="465"
+                        value={backupSmtpPort}
+                        onChange={(e) => setBackupSmtpPort(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="col-md-5">
+                      <label className="form-label small fw-semibold">SMTP Sender Email / Username</label>
+                      <input
+                        type="email"
+                        className="form-control"
+                        placeholder="your-gmail@gmail.com"
+                        value={backupSmtpUser}
+                        onChange={(e) => setBackupSmtpUser(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="col-md-6">
+                      <label className="form-label small fw-semibold">
+                        SMTP App Password
+                        {hasBackupSmtpPass && (
+                          <span className="badge bg-success-subtle text-success ms-2" style={{ fontSize: "10px" }}>Configured</span>
+                        )}
+                      </label>
+                      <div className="input-group">
+                        <input
+                          type={showSmtpPass ? "text" : "password"}
+                          className="form-control"
+                          placeholder={hasBackupSmtpPass ? "••••••••" : "Enter Gmail App Password"}
+                          value={backupSmtpPass}
+                          onChange={(e) => setBackupSmtpPass(e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-outline-secondary"
+                          onClick={() => setShowSmtpPass(!showSmtpPass)}
+                          title={showSmtpPass ? "Hide password" : "Show password"}
+                        >
+                          <i className={`fa-solid ${showSmtpPass ? "fa-eye-slash" : "fa-eye"}`}></i>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="col-md-6">
+                      <label className="form-label small fw-semibold">Sender Display From (Optional)</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        placeholder='"SPARE PRO Backup" <sparepro.in@gmail.com>'
+                        value={backupSmtpFrom}
+                        onChange={(e) => setBackupSmtpFrom(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                </div>
+
                 <button type="submit" className="btn-admin-primary px-4 py-2" disabled={saving}>
                   {saving ? (
                     <span>
@@ -598,6 +866,158 @@ export default function Settings() {
                   )}
                 </button>
               </form>
+            )}
+          </div>
+
+          {/* Manual Database Backup Download & Execution History */}
+          <div className="admin-card mt-4">
+            <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-3 pb-3 border-bottom">
+              <div>
+                <h5 className="fw-bold text-dark mb-1">
+                  <i className="fa-solid fa-cloud-arrow-down text-success me-2"></i>
+                  Manual Backup &amp; History Log
+                </h5>
+                <p className="text-muted small mb-0">
+                  Download instant Excel reports, restorable MongoDB disaster-recovery archives, or trigger an immediate backup email.
+                </p>
+              </div>
+              <div className="d-flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-success rounded-pill px-3 fw-semibold"
+                  onClick={() => handleDownloadBackup("excel")}
+                  disabled={downloadingExcel}
+                >
+                  {downloadingExcel ? (
+                    <span><i className="fa-solid fa-spinner fa-spin me-1"></i> Exporting...</span>
+                  ) : (
+                    <span><i className="fa-solid fa-file-excel me-1"></i> Download Backup (.xlsx)</span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-dark rounded-pill px-3 fw-semibold"
+                  onClick={() => handleDownloadBackup("archive")}
+                  disabled={downloadingArchive}
+                >
+                  {downloadingArchive ? (
+                    <span><i className="fa-solid fa-spinner fa-spin me-1"></i> Archiving...</span>
+                  ) : (
+                    <span><i className="fa-solid fa-file-zipper me-1"></i> Restorable DB (.zip)</span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary rounded-pill px-3 fw-semibold"
+                  onClick={handleRunBackupNow}
+                  disabled={runningBackup}
+                >
+                  {runningBackup ? (
+                    <span><i className="fa-solid fa-spinner fa-spin me-1"></i> Sending...</span>
+                  ) : (
+                    <span><i className="fa-solid fa-paper-plane me-1"></i> Run &amp; Email Now</span>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <div className="d-flex justify-content-between align-items-center mb-2">
+              <span className="small fw-semibold text-secondary">Recent Backup Runs</span>
+              <button
+                type="button"
+                className="btn btn-sm btn-link text-decoration-none p-0 small"
+                onClick={fetchBackupLogs}
+                disabled={loadingLogs}
+              >
+                <i className={`fa-solid fa-rotate me-1 ${loadingLogs ? "fa-spin" : ""}`}></i> Refresh Logs
+              </button>
+            </div>
+
+            {backupLogs.length === 0 ? (
+              <div className="text-center py-4 bg-light rounded-3 text-muted small">
+                No backup logs recorded yet. Click <strong>Download Backup (.xlsx)</strong> or <strong>Run &amp; Email Now</strong> to create the first backup.
+              </div>
+            ) : (
+              <div className="table-responsive">
+                <table className="table table-sm align-middle mb-0" style={{ fontSize: "12.5px" }}>
+                  <thead className="table-light">
+                    <tr>
+                      <th>Backup ID &amp; Date (IST)</th>
+                      <th>Trigger</th>
+                      <th>Records</th>
+                      <th>Email Status</th>
+                      <th>Status</th>
+                      <th className="text-end">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {backupLogs.map((log) => (
+                      <tr key={log._id}>
+                        <td>
+                          <div className="fw-semibold text-dark font-monospace">{log.backupId}</div>
+                          <small className="text-muted">
+                            {new Date(log.createdAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST
+                          </small>
+                        </td>
+                        <td>
+                          <span className="badge bg-light text-dark border" style={{ fontSize: "10px" }}>
+                            {log.triggerType}
+                          </span>
+                        </td>
+                        <td className="fw-bold">{log.totalRecords}</td>
+                        <td>
+                          <span
+                            className={`badge ${
+                              log.emailStatus === "SENT"
+                                ? "bg-success-subtle text-success"
+                                : log.emailStatus === "FAILED"
+                                ? "bg-danger-subtle text-danger"
+                                : "bg-secondary-subtle text-secondary"
+                            }`}
+                            style={{ fontSize: "10px" }}
+                          >
+                            {log.emailStatus}
+                          </span>
+                          {log.errorMessage && (
+                            <div className="text-danger mt-1" style={{ fontSize: "10.5px", maxWidth: "220px" }}>
+                              {log.errorMessage}
+                            </div>
+                          )}
+                        </td>
+                        <td>
+                          <span
+                            className={`badge ${
+                              log.status === "SUCCESS"
+                                ? "bg-success text-white"
+                                : log.status === "PARTIAL"
+                                ? "bg-warning text-dark"
+                                : log.status === "FAILED"
+                                ? "bg-danger text-white"
+                                : "bg-info text-dark"
+                            }`}
+                            style={{ fontSize: "10px" }}
+                          >
+                            {log.status}
+                          </span>
+                        </td>
+                        <td className="text-end">
+                          {(log.emailStatus === "FAILED" || log.status === "PARTIAL" || log.status === "FAILED") && (
+                            <button
+                              type="button"
+                              className="btn btn-xs btn-outline-primary rounded-pill px-2 py-0"
+                              style={{ fontSize: "11px" }}
+                              disabled={retryingId === log._id}
+                              onClick={() => handleRetryBackup(log._id)}
+                            >
+                              {retryingId === log._id ? "Retrying..." : "Retry Email"}
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
         </div>

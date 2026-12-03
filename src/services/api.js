@@ -86,6 +86,15 @@ export const adminApi = {
   updateSettings: (data) => api.put("/admin/settings", data),
 };
 
+// Database Backup & Email APIs
+export const backupsApi = {
+  getLogs: (params) => api.get("/admin/backups/logs", { params }),
+  runNow: () => api.post("/admin/backups/run-now"),
+  retry: (id) => api.post(`/admin/backups/retry/${id}`),
+  downloadExcel: () => api.get("/admin/backups/download/excel", { responseType: "blob" }),
+  downloadArchive: () => api.get("/admin/backups/download/archive", { responseType: "blob" }),
+};
+
 // Categories APIs
 export const categoriesApi = {
   getAll: (params) => api.get("/admin/categories", { params }),
