@@ -103,12 +103,13 @@ export default function ResellerBalances() {
         resellerId: selectedReseller._id,
         amount: parseFloat(payAmount),
         method: payMethod,
+        transactionReference: payReference,
         reference: payReference,
         notes: payNotes,
       });
       addToast(`Payment of ₹${payAmount} sent by ${selectedReseller.name} recorded successfully!`, "success");
       setShowPayModal(false);
-      fetchBalances();
+      await fetchBalances();
     } catch (err) {
       addToast(err.message || "Failed to record payment.", "error");
     } finally {
